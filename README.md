@@ -380,6 +380,3 @@ El uso de `-v` elimina el volumen local de PostgreSQL y, por lo tanto, todas las
 └── README.md
 ```
 
-## Próximo hito sugerido
-
-Observar varios escenarios desde el dashboard y registrar los errores visibles. El próximo experimento será comparar redes de 48, 80 y 108 sensores bajo condiciones equivalentes para medir cuánto mejora la precisión al aumentar la densidad de la infraestructura IoT.
