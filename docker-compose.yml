@@ -1,0 +1,128 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    container_name: thesis-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "localhost", "-p", "1883", "-t", "healthcheck", "-m", "ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgis/postgis:16-3.5
+    container_name: thesis-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-air_quality}
+      POSTGRES_USER: ${POSTGRES_USER:-thesis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thesis_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  ingestor:
+    build:
+      context: ./services/ingestor
+    container_name: thesis-ingestor
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_TOPIC: thesis/air-quality/measurements
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-air_quality}
+      POSTGRES_USER: ${POSTGRES_USER:-thesis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thesis_dev}
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  sensor-simulator:
+    build:
+      context: ./services/sensor-simulator
+    container_name: thesis-sensor-simulator
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_TOPIC: thesis/air-quality/measurements
+      AREA_CONFIG_PATH: /app/config/area.json
+      MEASUREMENT_INTERVAL_SECONDS: ${MEASUREMENT_INTERVAL_SECONDS:-5}
+      SCENARIO_DURATION_SECONDS: ${SCENARIO_DURATION_SECONDS:-120}
+      SIMULATION_SEED: ${SIMULATION_SEED:-20260917}
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./services/dashboard
+    container_name: thesis-dashboard
+    restart: unless-stopped
+    environment:
+      AREA_CONFIG_PATH: /app/config/area.json
+      ARTIFACTS_DIR: /artifacts
+      MODEL_RUN_VERSION: ${MODEL_RUN_VERSION:-baseline-v001}
+      INFERENCE_CYCLES: ${INFERENCE_CYCLES:-3}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-air_quality}
+      POSTGRES_USER: ${POSTGRES_USER:-thesis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thesis_dev}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config:/app/config:ro
+      - ./artifacts:/artifacts:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  dataset-builder:
+    build:
+      context: .
+      dockerfile: services/dataset-builder/Dockerfile
+    profiles: ["tools"]
+    environment:
+      AREA_CONFIG_PATH: /app/config/area.json
+      ARTIFACTS_DIR: /artifacts
+      SIMULATION_SEED: ${SIMULATION_SEED:-20260917}
+    volumes:
+      - ./config:/app/config:ro
+      - ./artifacts:/artifacts
+
+  model-trainer:
+    build:
+      context: .
+      dockerfile: services/model-trainer/Dockerfile
+    profiles: ["tools"]
+    environment:
+      ARTIFACTS_DIR: /artifacts
+      MODEL_SEED: ${MODEL_SEED:-20260917}
+    volumes:
+      - ./artifacts:/artifacts
+
+volumes:
+  postgres_data:

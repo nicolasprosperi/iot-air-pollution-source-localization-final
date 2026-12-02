@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POC de calidad del aire</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #f4f6f8;
+      --surface: #ffffff;
+      --text: #1d2733;
+      --muted: #657180;
+      --border: #dfe4ea;
+      --accent: #1769aa;
+      --danger: #d32f2f;
+      --prediction: #7b1fa2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--background);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 24px;
+      background: #172a3a;
+      color: white;
+    }
+    header h1 { margin: 0; font-size: 21px; font-weight: 650; }
+    header p { margin: 4px 0 0; color: #c9d5df; font-size: 13px; }
+    #status { font-size: 13px; white-space: nowrap; }
+    main { max-width: 1500px; margin: 0 auto; padding: 20px; }
+    .toolbar, .metrics, .content-grid, .table-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: end;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    select, button {
+      height: 38px;
+      margin-top: 5px;
+      border: 1px solid #bdc6cf;
+      border-radius: 6px;
+      background: white;
+      color: var(--text);
+      padding: 0 11px;
+    }
+    select { min-width: 330px; }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    .check-label { display: flex; align-items: center; gap: 7px; height: 38px; font-size: 13px; color: var(--text); }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(110px, 1fr));
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .metric { padding: 13px 15px; border-right: 1px solid var(--border); }
+    .metric:last-child { border-right: 0; }
+    .metric span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    .metric strong { display: block; margin-top: 4px; font-size: 18px; }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; overflow: hidden; }
+    #map { height: 610px; min-height: 460px; }
+    .side-panel { padding: 17px; border-left: 1px solid var(--border); }
+    .side-panel h2 { margin: 0 0 14px; font-size: 15px; }
+    .detail { margin-bottom: 14px; }
+    .detail span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .detail strong { display: block; margin-top: 3px; font-size: 14px; word-break: break-word; }
+    .legend-gradient { height: 12px; border-radius: 6px; background: linear-gradient(90deg, hsl(210 85% 48%), hsl(120 85% 42%), hsl(55 90% 50%), hsl(0 85% 48%)); }
+    .legend-labels { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .note { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .table-panel { margin-top: 14px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; background: #f8fafb; }
+    th:first-child, td:first-child { text-align: left; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .source-marker { color: var(--danger); font-size: 30px; font-weight: 900; line-height: 30px; text-shadow: 0 0 2px white, 0 0 4px white; }
+    .prediction-marker { font-size: 32px; font-weight: 900; line-height: 32px; text-shadow: 0 0 2px white, 0 0 5px white; }
+    .prediction-value { color: var(--prediction); }
+    .model-swatch { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; vertical-align: -1px; }
+    .selected-model { font-weight: 700; }
+    .wind-arrow { color: #111827; font-size: 28px; font-weight: 900; line-height: 28px; text-shadow: 0 0 2px white, 0 0 4px white; }
+    .error { color: #ffb4ab; }
+    @media (max-width: 1000px) {
+      .metrics { grid-template-columns: repeat(3, 1fr); }
+      .metric:nth-child(3n) { border-right: 0; }
+      .content-grid { grid-template-columns: 1fr; }
+      .side-panel { border-left: 0; border-top: 1px solid var(--border); }
+    }
+    @media (max-width: 620px) {
+      header { align-items: flex-start; flex-direction: column; }
+      main { padding: 10px; }
+      select { min-width: 100%; width: 100%; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .metric:nth-child(even) { border-right: 0; }
+      #map { height: 520px; }
+    }
+  
+    /* MODO DEFENSA */
+    header { padding: 10px 20px; }
+    header p { margin-top: 2px; }
+    main { padding: 10px 16px; }
+    .toolbar { padding: 8px 12px; gap: 9px 12px; margin-bottom: 8px; }
+    select, button, .check-label { height: 32px; }
+    select, button { margin-top: 3px; }
+    .metrics { margin-bottom: 8px; }
+    .metric { padding: 8px 11px; }
+    .metric strong { margin-top: 2px; }
+    .side-panel { padding: 10px 12px; }
+    .side-panel h2 { margin: 0 0 5px; font-size: 14px; }
+    .side-panel .detail { margin: 0 0 6px; }
+    .side-panel .detail strong { margin-top: 1px; font-size: 13px; }
+    .side-panel .detail:has(#detail-id) { display: none; }
+    .side-panel .note { margin: 4px 0 0; line-height: 1.25; font-size: 11px; }
+    .legend-gradient { height: 9px; }
+    .legend-labels { margin-top: 2px; }
+    .table-panel { margin-top: 8px; }
+    th, td { padding: 5px 10px; }
+    @media (min-width: 1001px) {
+      .content-grid { grid-template-columns: minmax(0, 1fr) 280px; }
+      #map { height: auto; min-height: clamp(340px, 45vh, 460px); }
+      .side-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+                    align-content: start; column-gap: 10px; row-gap: 2px; }
+      .side-panel h2, .side-panel .legend-gradient, .side-panel .legend-labels,
+      .side-panel .note, .side-panel .detail:has(#detail-time),
+      .side-panel .detail:has(#detail-model), .side-panel .detail:has(#detail-direction) { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Validación de escenarios de contaminación</h1>
+      <p id="network-subtitle">Red simulada · PM2.5 · CABA</p>
+    </div>
+    <div id="status">Conectando…</div>
+  </header>
+
+  <main>
+    <section class="toolbar">
+      <label>Escenario<br><select id="scenario-select"></select></label>
+      <label>Modelo en el mapa<br><select id="model-select"><option value="all">Todos los modelos</option></select></label>
+      <button id="refresh-button" type="button">Actualizar</button>
+      <label class="check-label"><input id="auto-refresh" type="checkbox" checked> Seguir escenario más reciente</label>
+      <label class="check-label"><input id="show-source" type="checkbox" checked> Mostrar foco real</label>
+      <label class="check-label"><input id="show-prediction" type="checkbox" checked> Mostrar estimaciones</label>
+    </section>
+
+    <section class="metrics">
+      <div class="metric"><span>Sensores</span><strong id="metric-sensors">—</strong></div>
+      <div class="metric"><span>PM2.5 mínimo</span><strong id="metric-min">—</strong></div>
+      <div class="metric"><span>PM2.5 promedio</span><strong id="metric-avg">—</strong></div>
+      <div class="metric"><span>PM2.5 máximo</span><strong id="metric-max">—</strong></div>
+      <div class="metric"><span>Viento</span><strong id="metric-wind">—</strong></div>
+      <div class="metric"><span>Temperatura</span><strong id="metric-temperature">—</strong></div>
+      <div class="metric"><span id="metric-error-label">Error de estimación</span><strong id="metric-error">—</strong></div>
+    </section>
+
+    <section class="content-grid">
+      <div id="map" aria-label="Mapa de sensores, foco real y foco estimado"></div>
+      <aside class="side-panel">
+        <h2>Escenario seleccionado</h2>
+        <div class="detail"><span>ID</span><strong id="detail-id">—</strong></div>
+        <div class="detail"><span>Último ciclo</span><strong id="detail-time">—</strong></div>
+        <div class="detail"><span>Foco real X / Y</span><strong id="detail-source">—</strong></div>
+        <div class="detail"><span>Foco estimado X / Y</span><strong id="detail-prediction" class="prediction-value">—</strong></div>
+        <div class="detail"><span>Modelo visible</span><strong id="detail-model">—</strong></div>
+        <div class="detail"><span>Intensidad simulada</span><strong id="detail-intensity">—</strong></div>
+        <div class="detail"><span>Humedad</span><strong id="detail-humidity">—</strong></div>
+        <div class="detail"><span>Dirección meteorológica</span><strong id="detail-direction">—</strong></div>
+        <h2>Escala relativa del ciclo</h2>
+        <div class="legend-gradient"></div>
+        <div class="legend-labels"><span id="legend-min">mín.</span><span id="legend-max">máx.</span></div>
+        <p class="note">Color: PM₂.₅ relativo al ciclo, no escala oficial.</p>
+        <p class="note">Flecha: transporte de la pluma; ángulo: origen del viento.</p>
+        <p class="note">Marcadores: métodos; líneas punteadas: distancia al foco real si ambos son visibles.</p>
+      </aside>
+    </section>
+
+    <section class="table-panel">
+      <table>
+        <thead><tr><th>Modelo</th><th>Estado</th><th>X estimada</th><th>Y estimada</th><th>Error</th></tr></thead>
+        <tbody id="model-table"></tbody>
+      </table>
+    </section>
+
+    <section class="table-panel">
+      <table>
+        <thead><tr><th>Sensor</th><th>PM2.5 µg/m³</th><th>X m</th><th>Y m</th><th>Latitud</th><th>Longitud</th></tr></thead>
+        <tbody id="sensor-table"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    let AREA = null;
+    let map = null;
+    let sensorLayer = null;
+    let truthLayer = null;
+    let predictionLayer = null;
+    const select = document.getElementById('scenario-select');
+    const modelSelect = document.getElementById('model-select');
+    const statusElement = document.getElementById('status');
+    let currentData = null;
+    const MODEL_STYLES = {
+      least_squares: { label: 'Mínimos cuadrados', color: '#1565c0', symbol: '✚' },
+      extra_trees: { label: 'Extra Trees', color: '#7b1fa2', symbol: '✦' },
+      random_forest: { label: 'Random Forest', color: '#ef6c00', symbol: '◆' },
+      linear_regression: { label: 'Regresión lineal', color: '#00838f', symbol: '▲' },
+      area_center: { label: 'Centro del área', color: '#455a64', symbol: '■' }
+    };
+
+    function modelStyle(name) {
+      if (name === 'least_squares') return { label: 'Mínimos cuadrados', color: '#1565c0', symbol: '✚' };
+      return MODEL_STYLES[name] || { label: name, color: '#3949ab', symbol: '●' };
+    }
+
+    function initializeMap(config) {
+      AREA = {
+        north: config.bounds.north,
+        south: config.bounds.south,
+        west: config.bounds.west,
+        east: config.bounds.east,
+        width: config.nominal_width_m,
+        height: config.nominal_height_m
+      };
+      map = L.map('map', { zoomControl: true }).fitBounds([[AREA.south, AREA.west], [AREA.north, AREA.east]], { padding: [25, 25] });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      L.rectangle([[AREA.south, AREA.west], [AREA.north, AREA.east]], { color: '#1769aa', weight: 2, fill: false, dashArray: '7 5' }).addTo(map);
+      sensorLayer = L.layerGroup().addTo(map);
+      truthLayer = L.layerGroup().addTo(map);
+      predictionLayer = L.layerGroup().addTo(map);
+      document.getElementById('network-subtitle').textContent = `Red simulada de ${config.expected_sensor_count} sensores · PM2.5 · ${config.name}`;
+    }
+
+    function formatNumber(value, digits = 2) {
+      return value === null || value === undefined ? '—' : Number(value).toFixed(digits);
+    }
+
+    function localToLatLng(x, y) {
+      const longitude = AREA.west + (x / AREA.width) * (AREA.east - AREA.west);
+      const latitude = AREA.south + (y / AREA.height) * (AREA.north - AREA.south);
+      return [latitude, longitude];
+    }
+
+    function sensorColor(value, minimum, maximum) {
+      const range = Math.max(maximum - minimum, 0.001);
+      const ratio = Math.min(1, Math.max(0, (value - minimum) / range));
+      const hue = 210 * (1 - ratio);
+      return `hsl(${hue} 85% 45%)`;
+    }
+
+    function drawTruth(scenario) {
+      truthLayer.clearLayers();
+      if (!document.getElementById('show-source').checked) return;
+
+      const source = [scenario.source_latitude, scenario.source_longitude];
+      L.marker(source, {
+        icon: L.divIcon({ className: '', html: '<div class="source-marker">◎</div>', iconSize: [30, 30], iconAnchor: [15, 15] })
+      }).bindTooltip(`Foco real<br>X ${formatNumber(scenario.source_x_m, 0)} m · Y ${formatNumber(scenario.source_y_m, 0)} m`).addTo(truthLayer);
+
+      const fromRadians = scenario.wind_direction_deg * Math.PI / 180;
+      const arrowLength = 1100;
+      const endX = scenario.source_x_m - Math.sin(fromRadians) * arrowLength;
+      const endY = scenario.source_y_m - Math.cos(fromRadians) * arrowLength;
+      const end = localToLatLng(endX, endY);
+      const transportDegrees = (Number(scenario.wind_direction_deg) + 180) % 360;
+
+      L.polyline([source, end], { color: '#111827', weight: 4, opacity: 0.85 }).addTo(truthLayer);
+      L.marker(end, {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="wind-arrow" style="transform: rotate(${transportDegrees - 90}deg)">➤</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        })
+      }).bindTooltip(`Transporte hacia ${formatNumber(transportDegrees, 0)}°`).addTo(truthLayer);
+    }
+
+    function predictionMessage(inference) {
+      if (!inference) return 'Sin información';
+      if (inference.status === 'pending') {
+        return `Esperando ciclos (${inference.complete_cycles || 0}/${inference.required_cycles || 3})`;
+      }
+      if (inference.status === 'unavailable') return 'Modelos no disponibles';
+      if (inference.status === 'error') return 'Error de inferencia';
+      return inference.status;
+    }
+
+    function visiblePredictions(data) {
+      if (data.inference?.status !== 'available') return [];
+      const selected = modelSelect.value;
+      return selected === 'all'
+        ? data.inference.predictions
+        : data.inference.predictions.filter(item => item.model_name === selected);
+    }
+
+    function synchronizeModelSelector(data) {
+      if (data.inference?.status !== 'available') return;
+      const previous = modelSelect.value;
+      modelSelect.innerHTML = '<option value="all">Todos los modelos</option>' + data.inference.predictions.map(item => {
+        const style = modelStyle(item.model_name);
+        const suffix = item.selected ? ' (seleccionado)' : '';
+        return `<option value="${item.model_name}">${style.label}${suffix}</option>`;
+      }).join('');
+      modelSelect.value = [...modelSelect.options].some(option => option.value === previous)
+        ? previous
+        : 'all';
+    }
+
+    function drawPredictions(data) {
+      predictionLayer.clearLayers();
+      if (!document.getElementById('show-prediction').checked) return;
+      visiblePredictions(data).forEach(prediction => {
+        const style = modelStyle(prediction.model_name);
+        const estimated = [prediction.source_latitude, prediction.source_longitude];
+        L.marker(estimated, {
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="prediction-marker" style="color:${style.color}">${style.symbol}</div>`,
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+          })
+        }).bindTooltip(
+          `<strong>${style.label}</strong>${prediction.selected ? ' · seleccionado' : ''}<br>` +
+          `X ${formatNumber(prediction.source_x_m, 0)} m · Y ${formatNumber(prediction.source_y_m, 0)} m<br>` +
+          `Error ${formatNumber(prediction.error_m, 0)} m`
+        ).addTo(predictionLayer);
+
+        if (document.getElementById('show-source').checked) {
+          const actual = [data.scenario.source_latitude, data.scenario.source_longitude];
+          L.polyline([actual, estimated], {
+            color: style.color,
+            weight: prediction.selected ? 3 : 2,
+            opacity: 0.82,
+            dashArray: '8 6'
+          }).bindTooltip(`${style.label}: ${formatNumber(prediction.error_m, 0)} m`).addTo(predictionLayer);
+        }
+      });
+    }
+
+    function updateModelDetails(data) {
+      const visible = visiblePredictions(data);
+      const inference = data.inference;
+      if (!visible.length) {
+        document.getElementById('metric-error').textContent = '—';
+        document.getElementById('detail-prediction').textContent = predictionMessage(inference);
+        document.getElementById('detail-model').textContent = predictionMessage(inference);
+        return;
+      }
+      if (visible.length === 1) {
+        const prediction = visible[0];
+        const style = modelStyle(prediction.model_name);
+        document.getElementById('metric-error-label').textContent = 'Error del modelo';
+        document.getElementById('metric-error').textContent = `${formatNumber(prediction.error_m, 0)} m`;
+        document.getElementById('detail-prediction').textContent = `${formatNumber(prediction.source_x_m, 0)} / ${formatNumber(prediction.source_y_m, 0)} m`;
+        document.getElementById('detail-model').textContent = `${style.label}${prediction.selected ? ' · seleccionado' : ''}`;
+      } else {
+        const best = [...visible].sort((a, b) => a.error_m - b.error_m)[0];
+        document.getElementById('metric-error-label').textContent = 'Menor error del ciclo';
+        document.getElementById('metric-error').textContent = `${formatNumber(best.error_m, 0)} m`;
+        document.getElementById('detail-prediction').textContent = `${visible.length} estimaciones visibles`;
+        document.getElementById('detail-model').textContent = `Todos · mejor: ${modelStyle(best.model_name).label}`;
+      }
+    }
+
+    function render(data) {
+      currentData = data;
+      const scenario = data.scenario;
+      const summary = data.summary;
+      const minimum = Number(summary.pm25_min);
+      const maximum = Number(summary.pm25_max);
+      sensorLayer.clearLayers();
+
+      data.sensors.forEach(sensor => {
+        const value = Number(sensor.pm25_ug_m3);
+        const color = sensorColor(value, minimum, maximum);
+        L.circleMarker([sensor.latitude, sensor.longitude], {
+          radius: 10,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.92
+        }).bindTooltip(`<strong>${sensor.sensor_id}</strong><br>PM2.5: ${formatNumber(value)} µg/m³<br>X: ${formatNumber(sensor.x_m, 0)} m · Y: ${formatNumber(sensor.y_m, 0)} m`).addTo(sensorLayer);
+      });
+      synchronizeModelSelector(data);
+      drawTruth(scenario);
+      drawPredictions(data);
+
+      document.getElementById('metric-sensors').textContent = summary.sensor_count;
+      document.getElementById('metric-min').textContent = `${formatNumber(summary.pm25_min)} µg/m³`;
+      document.getElementById('metric-avg').textContent = `${formatNumber(summary.pm25_avg)} µg/m³`;
+      document.getElementById('metric-max').textContent = `${formatNumber(summary.pm25_max)} µg/m³`;
+      document.getElementById('metric-wind').textContent = `${formatNumber(scenario.wind_speed_m_s)} m/s`;
+      document.getElementById('metric-temperature').textContent = `${formatNumber(scenario.temperature_c, 1)} °C`;
+      document.getElementById('detail-id').textContent = scenario.scenario_id;
+      document.getElementById('detail-time').textContent = new Date(data.observed_at).toLocaleString('es-AR');
+      document.getElementById('detail-source').textContent = `${formatNumber(scenario.source_x_m, 0)} / ${formatNumber(scenario.source_y_m, 0)} m`;
+      updateModelDetails(data);
+      document.getElementById('detail-intensity').textContent = formatNumber(scenario.source_intensity);
+      document.getElementById('detail-humidity').textContent = `${formatNumber(scenario.humidity_pct, 1)} %`;
+      document.getElementById('detail-direction').textContent = `${formatNumber(scenario.wind_direction_deg, 1)}° desde el norte`;
+      document.getElementById('legend-min').textContent = `${formatNumber(minimum)} µg/m³`;
+      document.getElementById('legend-max').textContent = `${formatNumber(maximum)} µg/m³`;
+
+      const predictions = data.inference?.status === 'available' ? data.inference.predictions : [];
+      document.getElementById('model-table').innerHTML = predictions.length ? predictions
+        .slice()
+        .sort((a, b) => a.error_m - b.error_m)
+        .map(prediction => {
+          const style = modelStyle(prediction.model_name);
+          return `<tr class="${prediction.selected ? 'selected-model' : ''}">
+            <td><span class="model-swatch" style="background:${style.color}"></span>${style.label}</td>
+            <td>${prediction.model_name === 'least_squares' ? 'Inversión matemática' : prediction.selected ? 'Seleccionado en ML inicial' : 'Comparación'}</td>
+            <td>${formatNumber(prediction.source_x_m, 0)} m</td>
+            <td>${formatNumber(prediction.source_y_m, 0)} m</td>
+            <td>${formatNumber(prediction.error_m, 0)} m</td>
+          </tr>`;
+        }).join('')
+        : `<tr><td colspan="5">${predictionMessage(data.inference)}</td></tr>`;
+
+      document.getElementById('sensor-table').innerHTML = data.sensors.map(sensor => `
+        <tr>
+          <td>${sensor.sensor_id}</td>
+          <td>${formatNumber(sensor.pm25_ug_m3)}</td>
+          <td>${formatNumber(sensor.x_m, 0)}</td>
+          <td>${formatNumber(sensor.y_m, 0)}</td>
+          <td>${formatNumber(sensor.latitude, 6)}</td>
+          <td>${formatNumber(sensor.longitude, 6)}</td>
+        </tr>`).join('');
+    }
+
+    async function loadScenario(scenarioId) {
+      statusElement.textContent = 'Actualizando…';
+      statusElement.classList.remove('error');
+      try {
+        const response = await fetch(`/api/scenarios/${scenarioId}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        render(await response.json());
+        statusElement.textContent = `Actualizado ${new Date().toLocaleTimeString('es-AR')}`;
+      } catch (error) {
+        statusElement.textContent = `Error al consultar datos: ${error.message}`;
+        statusElement.classList.add('error');
+      }
+    }
+
+    async function loadScenarioList(followLatest = false) {
+      const response = await fetch('/api/scenarios?limit=30');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      const previous = select.value;
+      select.innerHTML = payload.scenarios.map(item => {
+        const time = new Date(item.last_observed_at).toLocaleString('es-AR');
+        return `<option value="${item.scenario_id}">${time} · ${item.scenario_id.slice(0, 8)} · ${item.measurement_count} mediciones</option>`;
+      }).join('');
+      if (!followLatest && payload.scenarios.some(item => item.scenario_id === previous)) select.value = previous;
+      return select.value;
+    }
+
+    async function refresh() {
+      try {
+        const followLatest = document.getElementById('auto-refresh').checked;
+        const scenarioId = await loadScenarioList(followLatest);
+        if (scenarioId) await loadScenario(scenarioId);
+      } catch (error) {
+        statusElement.textContent = `Error al consultar escenarios: ${error.message}`;
+        statusElement.classList.add('error');
+      }
+    }
+
+    select.addEventListener('change', () => {
+      document.getElementById('auto-refresh').checked = false;
+      loadScenario(select.value);
+    });
+    document.getElementById('refresh-button').addEventListener('click', refresh);
+    document.getElementById('show-source').addEventListener('change', () => {
+      if (currentData) {
+        drawTruth(currentData.scenario);
+        drawPredictions(currentData);
+      }
+    });
+    document.getElementById('show-prediction').addEventListener('change', () => {
+      if (currentData) drawPredictions(currentData);
+    });
+    modelSelect.addEventListener('change', () => {
+      if (currentData) {
+        drawPredictions(currentData);
+        updateModelDetails(currentData);
+      }
+    });
+
+    async function initialize() {
+      try {
+        const response = await fetch('/api/config');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        initializeMap(await response.json());
+        await refresh();
+        setInterval(refresh, 5000);
+      } catch (error) {
+        statusElement.textContent = `Error de inicialización: ${error.message}`;
+        statusElement.classList.add('error');
+      }
+    }
+
+    initialize();
+  </script>
+</body>
+</html>

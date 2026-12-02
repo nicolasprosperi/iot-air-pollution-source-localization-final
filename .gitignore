@@ -1,0 +1,42 @@
+# Secretos y entorno local
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*credentials*.json
+*.sqlite
+*.db
+
+# Modelos entrenados, datasets y resultados regenerables
+/artifacts/
+*.joblib
+*.pkl
+*.parquet
+*.npy
+*.npz
+*.log
+/experiments/*.csv
+/experiments/*.json
+/experiments/*.png
+/experiments/*.zip
+
+# Generados por ejecuciones de laboratorio
+/experiments/extra_trees_robusto.joblib
+/experiments/extra_trees_gaussianas.joblib
+/experiments/extra_trees_original.joblib
+
+# Python/editores/OS
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+*.bak
+*.tmp

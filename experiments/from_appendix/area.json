@@ -1,0 +1,18 @@
+{
+  "name": "CABA Centro ampliado",
+  "coordinate_reference_system": "WGS84 / EPSG:4326",
+  "local_origin": "southwest corner",
+  "bounds": {
+    "north": -34.5905,
+    "south": -34.6445,
+    "west": -58.4830,
+    "east": -58.3955
+  },
+  "nominal_width_m": 8000,
+  "nominal_height_m": 6000,
+  "grid": {
+    "columns": 8,
+    "rows": 6,
+    "id_order": "west_to_east_then_north_to_south"
+  }
+}
