@@ -207,7 +207,7 @@ def run():
     comparison=pd.concat(all_preds,ignore_index=True)
     comparison.to_csv(HERE/'resultados_comparativos.csv',index=False)
     # Add in-domain control from prior saved benchmark identical to original split and tests.
-    prev=pd.read_csv(HERE/'comparacion_baseline_original.csv')
+    prev=pd.read_csv(HERE/'comparacion_por_escenario.csv')
     assert prev.scenario_id.tolist()==test.scenario_id.tolist(), 'Test IDs must match'
     assert np.max(abs(prev.extra_trees_distance_m.to_numpy()-errs_original)) < .0001, 'ET consistency failure'
     reports['control_original']={'ET':metrics(errs_original),
