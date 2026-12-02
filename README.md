@@ -344,6 +344,39 @@ docker compose up
 
 El uso de `-v` elimina el volumen local de PostgreSQL y, por lo tanto, todas las mediciones almacenadas.
 
+## Experimentos complementarios de la tesis
+
+Además de la POC Docker, `experiments/` incluye los scripts reconstruidos de evaluación de mínimos cuadrados, perturbaciones gaussianas, entrenamiento multifamilia y confirmación de robustez. **Los archivos de resultados y modelos no están incluidos**: se generan al ejecutar los experimentos.
+
+Consultar **[la guía de reproducción de los experimentos](experiments/README.md)** para instalar dependencias, ejecutar los análisis en el orden correcto y comprender qué resultados se reconstruyen. El punto de partida para una comprobación rápida es:
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+pip install -r experiments/requirements.txt
+python experiments/verificar_formula.py
+```
+
+El código y los resultados aquí descritos corresponden exclusivamente a simulaciones. No se publican modelos `.joblib` entrenados ni datasets voluminosos y no se han validado sensores reales. Para consultar las tablas y archivos complementarios sin incorporar artefactos grandes al historial Git, utilizar la descarga de la versión indicada a continuación.
+
+### Descarga de evidencias experimentales complementarias (Release v1.0.0)
+
+Los resultados complementarios utilizados para contrastar los métodos de la tesis están disponibles como un archivo adjunto de la **[versión v1.0.0 de GitHub Releases](https://github.com/nicolasprosperi/iot-air-pollution-source-localization-final/releases/tag/v1.0.0)**:
+
+**[Descargar Anexos_Experimentos_Tesis_11Nov2026.zip](https://github.com/nicolasprosperi/iot-air-pollution-source-localization-final/releases/download/v1.0.0/Anexos_Experimentos_Tesis_11Nov2026.zip)** (aprox. 10 MB).
+
+Este archivo contiene tres subpaquetes con scripts, datasets sintéticos reconstruidos y tablas de resultados: validación matemática por mínimos cuadrados, evaluación de generalización con una formulación gaussiana alternativa y entrenamiento multifamilia/robustez. Incluye también el análisis comparativo de Random Forest y Extra Trees. El archivo `LEEME.txt` del paquete identifica cada contenido y las condiciones de uso.
+
+**Alcance de la evidencia:** los datos y artefactos complementarios se reconstruyeron a partir del Anexo A de la tesis; no constituyen mediciones reales ni una validación sobre sensores físicos o sobre el modelo `.joblib` original del equipo Ubuntu. El código de la POC principal se conserva en este repositorio; la guía para reproducir los análisis se encuentra en [`experiments/README.md`](experiments/README.md).
+
+Integridad del paquete (SHA-256):
+
+```text
+1433d1325e51aca05e4e11e9dd2b4a1b04252b432a78bb0631424a538538661f
+```
+
+**Seguridad de ejecución:** los valores de acceso a PostgreSQL son únicamente para laboratorio. El `docker-compose.yml` original expone los puertos `5432`, `1883` y `8000` en las interfaces del equipo; ejecutar en una red confiable y no abrirlos a Internet sin configurar autenticación, reglas de acceso y contraseñas seguras.
+
 ## Estructura del repositorio
 
 ```text
@@ -357,10 +390,17 @@ El uso de `-v` elimina el volumen local de PostgreSQL y, por lo tanto, todas las
 │   ├── dashboard-inference.md
 │   ├── model-training.md
 │   └── scenario-validation.md
-├── artifacts/
+├── artifacts/               # Se genera al ejecutar la POC (ignorado por Git)
 │   ├── datasets/
 │   ├── models/
 │   └── reports/
+├── experiments/
+│   ├── README.md
+│   ├── requirements.txt
+│   ├── benchmark_inversion.py
+│   ├── prueba_gaussiana.py
+│   ├── experimento_multifamilia.py
+│   └── entrenar_robusto.py
 ├── mosquitto/mosquitto.conf
 ├── scripts/verify.sh
 ├── services/
